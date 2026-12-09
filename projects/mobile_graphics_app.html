@@ -1,0 +1,129 @@
+<!-- Case study sections: SacRun transforms. -->
+<section id="constraint">
+  <h2>Constraint: no x/y coordinates</h2>
+  <p>
+    By the fourth assignment, game objects no longer stored <code>x</code> and <code>y</code> fields.
+    Each <code>GameObject</code> holds its position as the translation of a CN1 <code>Transform</code>
+    (<code>translateForm</code>) and its heading as a second one (<code>rotateForm</code>).
+    <code>getX()</code> and <code>getY()</code> read the translation back out.
+  </p>
+  <p>
+    Drawing goes through the Viewing Transform Matrix (VTM), also a CN1 <code>Transform</code>.
+    It maps world coordinates to display coordinates (world window, then a 0&ndash;100 normalized space,
+    then the screen, with y flipped).
+  </p>
+</section>
+
+<section id="problem">
+  <h2>Problem: orientation and picking were wrong</h2>
+  <p>
+    The hard part was the coordinate math: choosing the right VTM calls and passing them the right parameters.
+    When I got a call or its order wrong, objects were drawn rotated in a completely incorrect direction.
+    The same mistakes made hit-testing fail, which affected click selection and the
+    &ldquo;Change Position&rdquo; command.
+  </p>
+</section>
+
+<section id="fix">
+  <h2>Fix: invert the draw transform, then map the point</h2>
+  <p>
+    Each <code>draw()</code> saves the current graphics transform in <code>drawXform</code>.
+    To test whether a pointer hits an object, <code>GameObject.contain</code> works in the object's local space:
+  </p>
+  <ol>
+    <li>Invert <code>drawXform</code>.</li>
+    <li>Transform the pointer point through that inverse.</li>
+    <li>Subtract the parent's absolute offset.</li>
+    <li>Test <code>|x|</code> and <code>|y|</code> against <code>size / 2</code>.</li>
+  </ol>
+  <p>
+    Doing these out of order, or skipping the inversion of the draw form's points, gave incorrect orientation.
+  </p>
+<pre><code>float[] ptInv = {0, 0};
+Transform inverse = Transform.makeIdentity();
+drawXform.getInverse(inverse);
+inverse.transformPoint(pt, ptInv);
+ptInv[0] -= pAbsX; ptInv[1] -= pAbsY;
+return Math.abs(ptInv[0]) &lt; size / 2.0f
+    &amp;&amp; Math.abs(ptInv[1]) &lt; size / 2.0f;</code></pre>
+  <p><small>Source: <code>GameObject.contain</code>, <code>GameObject.java</code>.</small></p>
+</section>
+
+<section id="change-position">
+  <h2>Same inverse, one more step: Change Position</h2>
+  <p>
+    <code>GameModel.pointerPressed</code> moves a selected object to the click with the same inverse, then does
+    one more thing: it applies <code>rotateForm</code> to the local point to cancel the object's rotation before adding
+    the result to <code>getX()</code>/<code>getY()</code> (for facilities the y delta is subtracted, because they are drawn
+    with <code>scale(1, -1)</code>). Skipping that step moves the object in a rotated direction.
+  </p>
+</section>
+
+<section id="worked-example">
+  <h2>Worked example (computed with CN1 <code>Transform</code>)</h2>
+  <p>
+    There is no recorded trace of the bug, so these numbers come from running the same transform chain through
+    Codename One's <code>Transform</code> class on one object. Setup: world window (0, 0, 400, 800) mapped to a 400&times;800
+    screen (y flipped, as in <code>ViewMap.updateVTM</code>); map offset (<code>absX</code>, <code>absY</code>) = (100, 50);
+    one student at world (200, 300) with head 90, drawn with <code>rotate(180 + head)</code>; <code>size</code> = 50.
+  </p>
+<pre><code>object center on screen = (300.0, 450.0)
+local (20,0) on screen      = (300.0, 470.0)     // inside the AABB (|x|,|y| &lt; 25)
+local (40,0) on screen      = (300.0, 490.0)     // outside
+
+click at (300.0, 470.0):
+  correct: inverse(drawXform) -> (120.0, 50.0); minus (absX, absY) -> (20.0, 0.0)    hit = true
+  forward transform instead of inverse   -> (620.0, 600.0)                           hit = false
+  inverse, but no offset subtraction     -> (120.0, 50.0)                            hit = false
+
+click at (300.0, 490.0):
+  correct: inverse(drawXform) -> (140.0, 50.0); minus (absX, absY) -> (40.0, 0.0)    hit = false</code></pre>
+  <p>
+    The rotation shows in the screen positions: the student's local x axis points down the screen, so a point 20 units out
+    along local x lands 20 pixels below the center. Either wrong variant misses a click that is well inside the object.
+  </p>
+</section>
+
+<section id="diagram">
+  <h2>Pipeline</h2>
+  <figure>
+    <svg viewBox="0 0 860 260" width="100%" role="img" aria-labelledby="pipe-title pipe-desc" xmlns="http://www.w3.org/2000/svg" font-family="monospace" font-size="12" fill="currentColor" text-anchor="middle">
+      <title id="pipe-title">Draw path and pick path through the transforms</title>
+      <desc id="pipe-desc">Draw path: local point, rotateForm, translateForm, VTM, display. drawXform is saved after the object transforms are applied. Pick path: pointer, inverse of drawXform, subtract absX and absY, local-space test against size over 2.</desc>
+      <defs>
+        <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path d="M0,0 L10,5 L0,10 z" fill="currentColor"/>
+        </marker>
+      </defs>
+      <text x="10" y="22" text-anchor="start" font-weight="bold">Draw (ViewMap.paint &#8594; GameObject.draw)</text>
+      <rect x="10" y="40" width="140" height="50" rx="4" fill="none" stroke="currentColor" stroke-width="1.5"/><text x="80" y="62">local point</text><text x="80" y="78">(object space)</text><rect x="180" y="40" width="140" height="50" rx="4" fill="none" stroke="currentColor" stroke-width="1.5"/><text x="250" y="62">rotateForm</text><text x="250" y="78">rotate(180+head)</text><rect x="350" y="40" width="140" height="50" rx="4" fill="none" stroke="currentColor" stroke-width="1.5"/><text x="420" y="62">translateForm</text><text x="420" y="78">world position</text><rect x="520" y="40" width="140" height="50" rx="4" fill="none" stroke="currentColor" stroke-width="1.5"/><text x="590" y="62">VTM</text><text x="590" y="78">ND2D &#183; W2ND</text><rect x="690" y="40" width="140" height="50" rx="4" fill="none" stroke="currentColor" stroke-width="1.5"/><text x="760" y="62">display</text><text x="760" y="78">(screen)</text><path d="M152,65 H178" fill="none" stroke="currentColor" stroke-width="1.5" marker-end="url(#arr)"/><path d="M322,65 H348" fill="none" stroke="currentColor" stroke-width="1.5" marker-end="url(#arr)"/><path d="M492,65 H518" fill="none" stroke="currentColor" stroke-width="1.5" marker-end="url(#arr)"/><path d="M662,65 H688" fill="none" stroke="currentColor" stroke-width="1.5" marker-end="url(#arr)"/>
+      <text x="10" y="112" text-anchor="start" font-size="11">drawXform = the graphics transform saved after the object's transforms are applied,</text>
+      <text x="10" y="127" text-anchor="start" font-size="11">with translate(mapX, mapY) ... translate(-mapX, -mapY) wrapped around them.</text>
+      <text x="10" y="160" text-anchor="start" font-weight="bold">Pick (ViewMap.pointerReleased &#8594; GameObject.contain)</text>
+      <rect x="10" y="178" width="150" height="50" rx="4" fill="none" stroke="currentColor" stroke-width="1.5"/><text x="85" y="200">pointer</text><text x="85" y="216">(screen)</text><rect x="190" y="178" width="160" height="50" rx="4" fill="none" stroke="currentColor" stroke-width="1.5"/><text x="270" y="200">inverse of</text><text x="270" y="216">drawXform</text><rect x="380" y="178" width="170" height="50" rx="4" fill="none" stroke="currentColor" stroke-width="1.5"/><text x="465" y="200">subtract</text><text x="465" y="216">(absX, absY)</text><rect x="580" y="178" width="260" height="50" rx="4" fill="none" stroke="currentColor" stroke-width="1.5"/><text x="710" y="200">local test</text><text x="710" y="216">|x|, |y| &lt; size / 2</text><path d="M162,203 H188" fill="none" stroke="currentColor" stroke-width="1.5" marker-end="url(#arr)"/><path d="M352,203 H378" fill="none" stroke="currentColor" stroke-width="1.5" marker-end="url(#arr)"/><path d="M552,203 H578" fill="none" stroke="currentColor" stroke-width="1.5" marker-end="url(#arr)"/>
+    </svg>
+    <figcaption>Picking runs the draw path backwards: one inverse, then the offset subtraction, then a test in local space.</figcaption>
+  </figure>
+</section>
+
+<section id="earlier-attempt">
+  <h2>An earlier attempt (left commented out in the source)</h2>
+  <p>
+    <code>GameObject.contain</code> still carries an older version in a comment. It builds <code>inverseConcatLTs</code> as an
+    identity transform, then calls <code>xForm.getInverse(drawXform)</code>. That call writes into its argument,
+    so it overwrote <code>drawXform</code> with the inverse of a plain translation instead of filling <code>inverseConcatLTs</code>.
+    The following <code>inverseConcatLTs.transformPoint(pts, pts)</code> therefore transformed the point by the identity.
+    The working version calls <code>drawXform.getInverse(inverse)</code> and transforms the point with <code>inverse</code>.
+  </p>
+<pre><code>// earlier attempt (commented out)
+Transform inverseConcatLTs = Transform.makeIdentity();
+Transform xForm = Transform.makeTranslation(absX, absY);
+xForm.translate(-absX, -absY);
+xForm.getInverse(drawXform);                    // writes into drawXform
+inverseConcatLTs.transformPoint(pts, pts);      // still the identity
+
+// working version
+Transform inverse = Transform.makeIdentity();
+drawXform.getInverse(inverse);                  // writes into inverse
+inverse.transformPoint(pt, ptInv);</code></pre>
+</section>
