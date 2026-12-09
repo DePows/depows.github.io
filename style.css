@@ -68,3 +68,38 @@ footer {
   color: var(--muted);
   font-size: 0.9rem;
 }
+
+/* ---- Case study page additions (scoped: only pages with <body class="case-study">) ---- */
+.case-study main section { margin: 0 0 12px; }
+.case-study main section p { margin: 0 0 14px; max-width: 68ch; }
+.case-study .meta { max-width: none }
+.case-study main section > p:last-child { margin-bottom: 0; }
+.case-study main a { color: var(--accent); }
+ 
+.case-study ol,
+.case-study ul { margin: 0 0 14px; padding-left: 1.5em; }
+.case-study li { margin: 4px 0; }
+
+/* inline code; code inside <pre> keeps the dark block styling */
+.case-study :not(pre) > code {
+  background: #edf2f7;
+  color: var(--ink);
+  padding: 0.1em 0.35em;
+  border-radius: 4px;
+  font-size: 0.88em;
+}
+.case-study pre { margin: 14px 0 6px; }
+.case-study pre code { background: none; color: inherit; padding: 0; font-size: inherit; }
+ 
+.case-study small { color: var(--muted); font-size: 0.9rem; }
+ 
+.case-study figure {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 18px 18px 14px;
+  margin: 18px 0;
+}
+.case-study figure svg { display: block; width: 100%; height: auto; color: var(--ink); }
+.case-study figure img { display: block; max-width: 100%; height: auto; }
+.case-study figcaption { color: var(--muted); font-size: 0.9rem; margin-top: 10px; }
